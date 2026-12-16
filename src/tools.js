@@ -31,23 +31,33 @@ export function maskWeb(ctx,resolve) {
   for (const agent of ctx.get('agents')?.list() ?? []) refresh(agent)
 }
 
-async function approveWeb(ctx,exec) {
-  const {agent,name:toolName,callId,signal}=exec
-  const approval=ctx.get('approval')
-  if (!agent || !approval) throw new Error(message('notApproved'))
-  signal?.throwIfAborted()
-  const reason=`${message('askNetwork')} ${toolName}: ${JSON.stringify(exec.arguments)}`
-  const outcome=await approval.request({agent,toolName,callId,signal,reason})
-  signal?.throwIfAborted()
-  if (outcome!=='allowed-once') throw new Error(message('notApproved'))
-}
-
 export function register(ctx,{active,resolve,dsh}) {
   const policyFor = exec => ctx.sandboxPolicy.resolve({session:exec.agent?.session})
+  // Only DSH settles an ask. A newly restricted call that missed the gate
+  // must not dispatch on an earlier allow decision.
+  const gated=new WeakSet()
+  ctx.on('tools/pre-execute',async(exec,next)=>{
+    const decision=await next()
+    if (!web.has(exec.name) || !['allow','ask'].includes(decision.kind)) return decision
+    return localized(ctx,()=>{
+      let network
+      try { network=resolve(policyFor(exec))?.network }
+      catch { return {kind:'deny',reason:message('config')} }
+      if (network===false) return {kind:'deny',reason:message('offline')}
+      if (network!=='ask') return decision
+      gated.add(exec)
+      if (decision.kind==='ask') return decision
+      return {kind:'ask',reason:`${message('askNetwork')} ${exec.name}: ${JSON.stringify(exec.arguments)}`}
+    })
+  },{prepend:true})
+  function webDenial(exec,state) {
+    if (state?.network===false) return message('offline')
+    if (state?.network==='ask' && !gated.has(exec)) return message('notApproved')
+  }
   ctx.tools.guard(exec=>{
     if (!web.has(exec.name)) return
     return localized(ctx,()=>{
-      try { if (resolve(policyFor(exec))?.network===false) return message('offline') }
+      try { return webDenial(exec,resolve(policyFor(exec))) }
       catch { return message('config') }
     })
   })
@@ -63,8 +73,8 @@ export function register(ctx,{active,resolve,dsh}) {
       return next()
     }
     if (web.has(exec.name)) {
-      if (state.network===false) throw new Error(message('offline'))
-      if (state.network==='ask') await approveWeb(ctx,exec)
+      const denial=webDenial(exec,state)
+      if (denial) throw new Error(denial)
       return next()
     }
     return active.run({state,policy},async()=>{

@@ -59,6 +59,9 @@ export function windowsGrants(state) {
 export function shellArgs(argv) {
   if (!/^(?:pwsh|powershell)(?:\.exe)?$/i.test(path.basename(argv[0])) || argv.at(-2)?.toLowerCase()!=='-command') return argv
   const prefix = `if (-not $PWD.Path) {
+    if (-not (Get-Command New-PSDrive -ErrorAction SilentlyContinue)) {
+      Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Management\\Microsoft.PowerShell.Management.psd1') -ErrorAction Stop
+    }
     $null = New-PSDrive -Name Session -PSProvider FileSystem -Root ('FileSystem::'+[Environment]::CurrentDirectory) -Scope Global -ErrorAction Stop
     Set-Location -LiteralPath 'Session:\\' -ErrorAction Stop
     [Console]::Error.WriteLine('DSH:cwd-restored')

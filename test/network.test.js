@@ -47,9 +47,8 @@ test('agent masks refresh independently; stale calls and unanswered requests fai
   const a=agent('a',false), b=agent('b','ask')
   const agents={list:()=>[a],get:id=>id==='a'?a:b}
   let outcome='allowed-once',calls=0
-  const approval={async request(req){requests.push(req);return outcome}}
   const ctx={
-    get:key=>({agents,approval})[key],effect:fn=>cleanup.push(fn()),
+    get:key=>({agents})[key],effect:fn=>cleanup.push(fn()),
     on:(event,fn)=>{handlers[event]=fn},tools:{guard:fn=>{handlers.guard=fn}},
     sandboxPolicy:{resolve:({session})=>session},
   }
@@ -60,14 +59,27 @@ test('agent masks refresh independently; stale calls and unanswered requests fai
   assert.deepEqual([...a.hidden].sort(),['web_fetch','web_search'])
   assert.equal(b.hidden.size,0)
   const exec={agent:a,name:'web_fetch',arguments:{url:'https://example.com/'},callId:'one',signal:new AbortController().signal}
-  const call=()=>handlers['tools/execute'](exec,async()=>++calls)
+  const gate=(e,decision={kind:'allow'})=>handlers['tools/pre-execute'](e,async()=>decision)
+  const call=async()=>{
+    const e={...exec}
+    const decision=await gate(e)
+    if(decision.kind==='ask') {
+      requests.push(decision)
+      if(outcome!=='allowed-once') throw new Error('native denial')
+    } else if(decision.kind!=='allow') throw new Error(decision.reason)
+    assert.equal(handlers.guard(e),undefined)
+    return handlers['tools/execute'](e,async()=>++calls)
+  }
   assert.ok(handlers.guard(exec))
   await assert.rejects(call())
   exec.agent=b
-  assert.equal(handlers.guard(exec),undefined)
+  assert.ok(handlers.guard(exec))
+  for (const decision of [{kind:'deny',reason:'other'},{kind:'cancel'},{kind:'ask',reason:'existing'}]) {
+    assert.equal(await gate({...exec},decision),decision)
+  }
   assert.equal(await call(),1)
   assert.match(requests[0].reason,/example\.com/)
-  assert.equal(requests[0].callId,'one')
+  assert.equal(requests[0].kind,'ask')
   exec.name='web_search';exec.arguments={query:'test'}
   for (outcome of ['rejected','unavailable','cancelled',undefined]) await assert.rejects(call())
   assert.equal(requests.length,5)

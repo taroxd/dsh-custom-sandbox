@@ -64,7 +64,7 @@ test('repeated activation preserves service instances and restores original meth
       assert.notEqual(runner.confine,confine)
       assert.equal(files.readText(),'host read')
       assert.equal(runner.confine(),'host command')
-      assert.equal(listeners.size,5)
+      assert.equal(listeners.size,6)
     } finally {dispose()}
     assert.equal(files.readText,read)
     assert.equal(runner.confine,confine)

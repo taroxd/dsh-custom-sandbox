@@ -29,7 +29,7 @@ function fixture(language) {
   const ctx={
     sandboxPolicy:{resolve:()=>policy},
     get:()=>({describe:()=>[{ns:'include:locale',value:{preference:language}}]}),
-    on:(_,listener)=>{dispatch=listener},tools:{guard:listener=>{guard=listener}}
+    on:(event,listener)=>{if(event==='tools/execute') dispatch=listener},tools:{guard:listener=>{guard=listener}}
   }
   register(ctx,runtime)
   async function execute(name,path) {
