@@ -139,7 +139,72 @@ struct Attributes {
     }
     ~Attributes(){ DeleteProcThreadAttributeList(list); }
 };
-DWORD launch(PSID sid, bool network, wchar_t** args) {
+// PowerShell 5 writes localized startup diagnostics before -Command can set
+// UTF-8. Hold just the first line until the bootstrap confirms cwd recovery.
+// After the boundary, relay bytes verbatim, including identical user errors.
+struct ShellErrors {
+    Handle reader,writer,thread;
+    DWORD error=0;
+    void send(const char* data, size_t size) {
+        while (size && !error) {
+            DWORD sent=0;
+            if (!WriteFile(GetStdHandle(STD_ERROR_HANDLE),data,(DWORD)size,&sent,nullptr) || !sent) {
+                error=ERROR_WRITE_FAULT;
+                break;
+            }
+            data+=sent; size-=sent;
+        }
+    }
+    void relay() {
+        std::string first,line;
+        bool startup=true;
+        char buf[8192]; DWORD n;
+        while (ReadFile(reader.h,buf,sizeof(buf),&n,nullptr)) {
+            DWORD i=0;
+            while (startup && i<n) {
+                char c=buf[i++];
+                line+=c;
+                if (line.size()>4096) {
+                    send(first.data(),first.size()); first.clear();
+                    send(line.data(),line.size()); line.clear(); startup=false;
+                } else if (c=='\n') {
+                    bool recovered=line=="DSH:cwd-restored\r\n";
+                    if (recovered || line=="DSH:cwd-ready\r\n") {
+                        if (!recovered) send(first.data(),first.size());
+                        first.clear(); startup=false;
+                    } else if (first.empty() && line.find("FileSystem")!=std::string::npos &&
+                               line.find("InitializeDefaultDrives")!=std::string::npos) first=line;
+                    else {
+                        send(first.data(),first.size()); first.clear();
+                        send(line.data(),line.size());
+                    }
+                    line.clear();
+                }
+            }
+            send(buf+i,n-i);
+        }
+        if (GetLastError()!=ERROR_BROKEN_PIPE) error=GetLastError();
+        send(first.data(),first.size()); send(line.data(),line.size());
+    }
+    static DWORD WINAPI pump(void* data) {
+        auto self=static_cast<ShellErrors*>(data);
+        try { self->relay(); } catch (...) { self->error=ERROR_NOT_ENOUGH_MEMORY; }
+        self->reader.reset(nullptr);
+        return 0;
+    }
+    void start() {
+        check(CreatePipe(&reader.h,&writer.h,nullptr,0),"startup pipe");
+        thread.h=CreateThread(nullptr,0,pump,this,0,nullptr);
+        check(thread.h!=nullptr,"startup relay");
+    }
+    void finish() {
+        writer.reset(nullptr);
+        if (thread.h) WaitForSingleObject(thread.h,INFINITE);
+        thread.reset(nullptr);
+    }
+    ~ShellErrors(){ finish(); }
+};
+DWORD launch(PSID sid, bool network, bool shell, wchar_t** args) {
     SECURITY_CAPABILITIES caps{};
     caps.AppContainerSid=sid;
     BYTE sids[3][SECURITY_MAX_SID_SIZE];
@@ -159,10 +224,12 @@ DWORD launch(PSID sid, bool network, wchar_t** args) {
     si.StartupInfo.cb=sizeof(si);
     si.StartupInfo.dwFlags=STARTF_USESTDHANDLES;
     si.lpAttributeList=attrs.list;
+    ShellErrors errors;
+    if (shell) errors.start();
     Handle pipes[3]; HANDLE inherit[3];
     DWORD ids[]={STD_INPUT_HANDLE,STD_OUTPUT_HANDLE,STD_ERROR_HANDLE};
     for (int i=0;i<3;++i) {
-        HANDLE src=GetStdHandle(ids[i]);
+        HANDLE src=shell && i==2 ? errors.writer.h : GetStdHandle(ids[i]);
         check(DuplicateHandle(GetCurrentProcess(),src,GetCurrentProcess(),&pipes[i].h,0,TRUE,DUPLICATE_SAME_ACCESS),"duplicate stdio");
         inherit[i]=pipes[i].h;
     }
@@ -191,6 +258,12 @@ DWORD launch(PSID sid, bool network, wchar_t** args) {
     check(WaitForSingleObject(child.h,INFINITE)==WAIT_OBJECT_0,"wait");
     DWORD exitCode;
     check(GetExitCodeProcess(child.h,&exitCode),"exit code");
+    if (shell) {
+        job.reset(nullptr);
+        pipes[2].reset(nullptr);
+        errors.finish();
+        status(errors.error,"stderr relay");
+    }
     return exitCode;
 }
 int wmain(int argc,wchar_t** argv) {
@@ -206,13 +279,15 @@ int wmain(int argc,wchar_t** argv) {
         Container container;
         vector<std::unique_ptr<Grant>> grants;
         int i=2;
-        for (;i+1<argc && wstring(argv[i])!=L"--";i+=2) {
+        for (;i+1<argc && wstring(argv[i])!=L"--" && wstring(argv[i])!=L"--powershell";i+=2) {
             auto grant=std::make_unique<Grant>(container.sid);
             grant->change(argv[i+1],argv[i]);
             grants.push_back(std::move(grant));
         }
-        if (i+1>=argc || wstring(argv[i])!=L"--") throw Failure{"missing command",87};
-        DWORD result=launch(container.sid,wstring(argv[1])==L"default",argv+i+1);
+        if (i+1>=argc) throw Failure{"missing command",87};
+        bool shell=wstring(argv[i])==L"--powershell";
+        if (!shell && wstring(argv[i])!=L"--") throw Failure{"missing command",87};
+        DWORD result=launch(container.sid,wstring(argv[1])==L"default",shell,argv+i+1);
         while (!grants.empty()) { status(grants.back()->revoke(),"cleanup"); grants.pop_back(); }
         return result;
     } catch (const Failure& e) { fprintf(stderr,"custom-sandbox: %s (Windows %lu)\n",e.stage,e.code); return 125; }

@@ -1,6 +1,6 @@
 import {createFiles} from './src/files.js'
 import {createProcessSandbox} from './src/process.js'
-import {register} from './src/tools.js'
+import {maskWeb,register} from './src/tools.js'
 import {createRuntime} from './src/runtime.js'
 import {localized,message} from './src/messages.js'
 
@@ -36,4 +36,5 @@ function mount(ctx) {
   attach(ctx.fs,createFiles(runtime),'fs')
   attach(ctx.sandbox,createProcessSandbox(runtime),'sandbox')
   register(ctx,runtime)
+  maskWeb(ctx,runtime.resolve)
 }

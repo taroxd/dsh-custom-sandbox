@@ -54,20 +54,22 @@ export function windowsGrants(state) {
   return ordered.sort((a,b)=>b[1].length-a[1].length).flat()
 }
 
-// Windows PowerShell 5 may start without any FileSystem drives in an
-// AppContainer. Re-establish the process cwd without interpolating user paths.
+// Windows PowerShell 5 can abort drive discovery on an inaccessible mapped
+// drive. Acknowledge recovery only after the provider can resolve the cwd.
 export function shellArgs(argv) {
   if (!/^(?:pwsh|powershell)(?:\.exe)?$/i.test(path.basename(argv[0])) || argv.at(-2)?.toLowerCase()!=='-command') return argv
   const prefix = `if (-not $PWD.Path) {
     $null = New-PSDrive -Name Session -PSProvider FileSystem -Root ('FileSystem::'+[Environment]::CurrentDirectory) -Scope Global -ErrorAction Stop
     Set-Location -LiteralPath 'Session:\\' -ErrorAction Stop
-  }; `
+    [Console]::Error.WriteLine('DSH:cwd-restored')
+  } else { [Console]::Error.WriteLine('DSH:cwd-ready') }; `
   return [...argv.slice(0,-1),prefix + argv.at(-1)]
 }
 
 export function windowsArgs(state,argv) {
   if (process.arch!=='x64' && process.arch!=='arm64') throw new Error(message('arch'))
-  const args=[runner,state.offline?'offline':'default',...windowsGrants(state),'--',...shellArgs(argv)]
+  const shell=shellArgs(argv)
+  const args=[runner,state.offline?'offline':'default',...windowsGrants(state),shell===argv?'--':'--powershell',...shell]
   if (args.reduce((n,x)=>n+x.length+3,0)>32766) throw new Error(message('length'))
   return args
 }

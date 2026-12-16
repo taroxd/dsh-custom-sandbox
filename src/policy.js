@@ -55,7 +55,7 @@ function load(file) {
   for (const [section, block] of Object.entries(cfg)) {
     table(block, ['filesystem','network'], file, section)
     const net = table(block.network, ['enabled'], file, section+'.network')
-    if (net.enabled !== undefined && typeof net.enabled !== 'boolean') invalid(file, 'network.enabled')
+    if (net.enabled !== undefined && ![true,false,'ask'].includes(net.enabled)) invalid(file, 'network.enabled')
     const dirs = table(block.filesystem, null, file, section+'.filesystem')
     for (const [name, access] of Object.entries(dirs)) {
       if (!name || name.includes('\0') || !rights.includes(access) ||
@@ -84,11 +84,11 @@ export function snapshot(policy, {home=os.homedir(), profileDir=process.env.DSH_
     if (name.startsWith('~/') || (win && name.startsWith('~\\'))) return [path.resolve(home,name.slice(2))]
     return [path.resolve(root,name)]
   }
-  let offline = false
+  let network = true
   for (const section of ['common',mode]) {
     for (const [source,cfg] of configs.entries()) {
       const block = cfg[section]
-      if (block?.network?.enabled !== undefined) offline = !block.network.enabled
+      if (block?.network?.enabled !== undefined) network = block.network.enabled
       for (const [name,access] of Object.entries(block?.filesystem ?? {})) {
         for (const target of expand(name)) {
           for (const base of new Set([path.resolve(target),canonical(target)])) {
@@ -124,5 +124,5 @@ export function snapshot(policy, {home=os.homedir(), profileDir=process.env.DSH_
     if (original==='read' || actual==='read') return 'read'
     return actual
   }
-  return {mode,workspace,files,rules,offline,lookup,access}
+  return {mode,workspace,files,rules,network,offline:network!==true,lookup,access}
 }

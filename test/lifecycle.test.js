@@ -33,7 +33,7 @@ function host(t) {
   const track=fn=>{listeners.add(fn);cleanup.push(()=>listeners.delete(fn))}
   const ctx={
     profileContext:{dir:fileURLToPath(new URL('.',import.meta.url)),installAnchor:fileURLToPath(import.meta.url)},
-    effect(fn){cleanup.push(fn())},on(name,fn){assert.equal(name,'tools/execute');track(fn)},
+    effect(fn){cleanup.push(fn())},on(name,fn){track(fn)},
     tools:{guard:track},get:()=>undefined,
   }
   return {ctx,listeners,dispose(){while(cleanup.length) cleanup.pop()()}}
@@ -64,7 +64,7 @@ test('repeated activation preserves service instances and restores original meth
       assert.notEqual(runner.confine,confine)
       assert.equal(files.readText(),'host read')
       assert.equal(runner.confine(),'host command')
-      assert.equal(listeners.size,2)
+      assert.equal(listeners.size,5)
     } finally {dispose()}
     assert.equal(files.readText,read)
     assert.equal(runner.confine,confine)

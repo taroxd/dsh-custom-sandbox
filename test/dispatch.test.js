@@ -22,7 +22,7 @@ function fixture(language) {
     sandbox:{sandboxDenialMarker:marker,escalationHintMarker:()=>hint}
   }
   const runtime={active,dsh:key=>modules[key],resolve:()=>({
-    ...policy,offline:true,access:p=>p==='public'?'read':'deny'
+    ...policy,network:false,offline:true,access:p=>p==='public'?'read':'deny'
   })}
   const files=new (createFiles(runtime))()
   let dispatch,guard

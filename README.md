@@ -46,7 +46,22 @@ When multiple rules match, the first difference in this list decides:
 3. Workspace rules take precedence over profile rules.
 4. A child path takes precedence over its parent. For the same path, `deny` wins over `read`, then `write`.
 
-Set `network.enabled` to `false` to block command networking and the web search and fetch tools. Omit it or set it to `true` to keep DSH defaults. DSH handles permission escalation. `danger-full-access` runs outside these rules, including `secret`.
+## Network access
+
+```toml
+[sandbox.workspace-write.network]
+enabled = "ask"
+```
+
+| `enabled` | `web_fetch` and `web_search` | Bash and PowerShell |
+| --- | --- | --- |
+| `true` or omitted everywhere | Keep DSH defaults | No additional network restriction |
+| `"ask"` | Request DSH approval for each call | Block networking |
+| `false` | Hide both tools and deny stale calls | Block networking |
+
+Quote `"ask"` in TOML. An unanswered, rejected or cancelled request never grants access. Approval applies only to the displayed call, not the shell. A mode-specific value overrides `common`; within a section the workspace overrides the profile. Tool lists refresh between steps and at turn start. The execution check reads the current policy even if the model still sees an old tool list. This setting does not classify arbitrary third-party tools.
+
+DSH handles permission escalation. `danger-full-access` runs outside these rules, including `secret`.
 
 ## Platform notes
 

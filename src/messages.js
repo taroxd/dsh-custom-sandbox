@@ -3,6 +3,8 @@ import {AsyncLocalStorage} from 'node:async_hooks'
 const current = new AsyncLocalStorage()
 const messages = {
   offline: ['Network access is disabled by sandbox policy', '沙箱规则已禁用网络访问'],
+  askNetwork: ['Allow this network request once?', '是否允许本次网络请求？'],
+  notApproved: ['Network request not approved', '网络请求未获批准'],
   config: ['Invalid sandbox configuration', '沙箱配置无效'],
   policy: ['Invalid DSH policy', 'DSH 权限无效'],
   profile: ['Invalid DSH profile', '无效的 DSH 配置环境'],

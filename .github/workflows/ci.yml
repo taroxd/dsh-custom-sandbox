@@ -36,6 +36,8 @@ jobs:
           PROFILE
           fi
       - run: npm ci --ignore-scripts
+      - if: runner.os == 'Windows'
+        run: npm run build:windows
       - name: Run tests
         shell: bash
         run: |
@@ -44,7 +46,5 @@ jobs:
             echo "::error::$(tail -40 "$RUNNER_TEMP/tests.log" | tr '\n' ' ')"
             exit 1
           }
-      - if: runner.os == 'Windows'
-        run: npm run build:windows
       - if: runner.os == 'Windows'
         run: npm pack --dry-run
