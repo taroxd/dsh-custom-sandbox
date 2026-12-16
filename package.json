@@ -1,0 +1,15 @@
+{
+  "name": "@local/dsh-custom-sandbox",
+  "version": "0.1.5",
+  "engines": {"dsh":"^0.3.0-rc.2"},
+  "private": true,
+  "type": "module",
+  "exports": {".": "./index.js", "./locale/*.json": "./locale/*.json", "./icon": "./icon.svg"},
+  "files": ["index.js", "src", "native/sandbox-x64.exe", "native/windows.cpp", "locale", "icon.svg", "cordis.patch.yml"],
+  "dsh": {"bundle": {"patch": "./cordis.patch.yml"}},
+  "scripts": {
+    "test": "node --test --test-isolation=none",
+    "build:windows": "g++ -std=c++17 -Wall -Wextra -O2 -municode -static -s -Wl,--no-insert-timestamp native/windows.cpp -o native/sandbox-x64.exe -luserenv -ladvapi32 -lole32"
+  },
+  "dependencies": {"smol-toml": "1.9.1"}
+}
