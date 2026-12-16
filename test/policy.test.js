@@ -6,7 +6,8 @@ import os from 'node:os'
 import {snapshot,filename} from '../src/policy.js'
 
 export function fixture(t) {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(),'dsh-policy-'))
+  // Exercise precedence independently of aliases in the runner's temp path.
+  const home = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()),'dsh-policy-'))
   t.after(()=>fs.rmSync(home,{recursive:true,force:true}))
   const root = path.join(home,'project')
   const desktop=path.join(home,'.dsh','profiles','desktop')
