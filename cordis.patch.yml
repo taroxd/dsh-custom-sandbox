@@ -1,4 +1,4 @@
 - insert:
     - id: custom-sandbox
-      name: '@local/dsh-custom-sandbox'
+      name: 'dsh-custom-sandbox'
       config: {}

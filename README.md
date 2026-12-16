@@ -4,7 +4,7 @@ Give an agent access to a project and its build cache while keeping private file
 
 ## Install
 
-In DSH, open **Plugins → Add plugin** and select the release archive (`.tgz`). Enable **Custom sandbox**. Restart DSH if prompted. The plugin targets local tools in DSH `0.3.0-rc.2` and compatible releases. Disable the bundle to return to the built-in policy.
+In DSH, open **Plugins → Add plugin** and install `dsh-custom-sandbox` from npm, or select a release archive (`.tgz`). Enable **Custom sandbox**. Restart DSH if prompted. The plugin targets local tools in DSH `0.3.0-rc.2` and compatible releases. Disable the bundle to return to the built-in policy.
 
 ## Configure a project
 
