@@ -1,14 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {AsyncLocalStorage} from 'node:async_hooks'
-import {mkdtemp,mkdir,rm,symlink,writeFile} from 'node:fs/promises'
+import {mkdtemp,mkdir,realpath,rm,symlink,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {snapshot,filename} from '../src/policy.js'
 import {register} from '../src/tools.js'
 
 async function fixture(t) {
-  const root=await mkdtemp(path.join(tmpdir(),'search-'))
+  // Avoid macOS /var aliases in the ordinary parent traversal case.
+  const root=await mkdtemp(path.join(await realpath(tmpdir()),'search-'))
   t.after(()=>rm(root,{recursive:true,force:true}))
   const cwd=path.join(root,'public')
   await mkdir(cwd)
