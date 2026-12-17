@@ -4,7 +4,27 @@ import {message} from './messages.js'
 import path from 'node:path'
 import fs from 'node:fs/promises'
 import {readable} from './runtime.js'
+import {canonical,contains} from './policy.js'
 const run = promisify(execFile)
+
+// Native rg does not follow links during traversal, but an explicit root
+// can be a link. Check both names, including rules below a readable root.
+export function canSearchNatively(state,cwd,target='.') {
+  // Normalizing link/.. before resolving the link can change the target.
+  if (process.platform!=='win32' && target.split('/').includes('..')) {
+    let prefix=path.isAbsolute(target) ? '/' : cwd
+    for (const part of target.split('/')) {
+      if (part==='..' && canonical(prefix)!==prefix) return false
+      prefix=path.resolve(prefix,part)
+    }
+  }
+  const root=path.resolve(cwd,target)
+  if (!readable(state,root)) return false
+  const resolved=canonical(root)
+  return !state.rules.some(({base,access})=>
+    (access==='secret' || access==='deny') &&
+    (contains(root,base) || contains(resolved,base)) && state.lookup(base)?.access===access)
+}
 
 // Only pass individually checked regular files to rg. Never hand it a directory
 // for recursive content search, or generate an unfiltered spill file.

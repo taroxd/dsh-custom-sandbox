@@ -1,6 +1,6 @@
 {
   "name": "dsh-custom-sandbox",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "engines": {"dsh":"^0.3.0-rc.2"},
   "description": "Configure filesystem and network permissions for local DeepSeek Harness tools by profile, workspace and sandbox mode.",
   "repository": {"type":"git","url":"git+https://github.com/taroxd/dsh-custom-sandbox.git"},

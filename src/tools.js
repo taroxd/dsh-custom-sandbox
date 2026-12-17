@@ -1,4 +1,4 @@
-import {search} from './search.js'
+import {canSearchNatively,search} from './search.js'
 import {localized,message,withRetryHint} from './messages.js'
 const web = new Set(['web_search','web_fetch'])
 const files = new Set(['read','read_image','write','edit','apply_patch','glob','grep'])
@@ -79,7 +79,8 @@ export function register(ctx,{active,resolve,dsh}) {
     }
     return active.run({state,policy},async()=>{
       if (['glob','grep'].includes(exec.name) && state.rules.some(r=>['secret','deny'].includes(r.access))) {
-        const cwd=exec.agent ? await ctx.workingDirectory.ensure(exec.agent,exec.signal) : policy.workspaceRoot
+        const cwd=exec.agent ? await ctx.workingDirectory.ensure(exec.agent,exec.signal) : process.cwd()
+        if (canSearchNatively(state,cwd,exec.arguments.path)) return next()
         return search(exec,state,cwd,dsh)
       }
       const result=await next()
